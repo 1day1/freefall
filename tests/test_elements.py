@@ -154,10 +154,39 @@ def test_prompt_lists_elements_in_the_models_space():
     assert 'statictext "result-label" = "No search yet"' in t.state_text()
 
 
-def test_store_waits_for_a_table_of_the_frame():
+def test_first_turn_waits_once_for_the_sessions_first_table(monkeypatch):
+    """A new session's first table follows its first frame: the first turn
+    waits a little longer for it; a client that never sends one pays once."""
+    import freefall.elements as elements
+
+    monkeypatch.setattr(elements, "FIRST_TABLE_WAIT_S", 0.3)
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        s = ElementStore()
+        loop.call_later(0.1, s.receive, dict(table="t1", frame_seq=1, frame=[W, H], elements=[FIELD]))
+        got = await s.wait_for(1, W, H, timeout=0.01)  # arrives after `timeout`, within the first wait
+        assert got is not None and got.table == "t1"
+
+        never = ElementStore()
+        t0 = loop.time()
+        assert await never.wait_for(1, W, H, timeout=0.01) is None
+        assert loop.time() - t0 >= 0.25  # the one longer wait
+        t0 = loop.time()
+        assert await never.wait_for(2, W, H, timeout=0.01) is None
+        assert loop.time() - t0 < 0.1  # not again
+
+    asyncio.run(run())
+
+
+def test_store_waits_for_a_table_of_the_frame(monkeypatch):
+    import freefall.elements as elements
+
+    monkeypatch.setattr(elements, "FIRST_TABLE_WAIT_S", 0.0)
+
     async def run():
         s = ElementStore()
-        assert await s.wait_for(5, W, H, timeout=0.05) is None  # nothing received: no wait
+        assert await s.wait_for(5, W, H, timeout=0.05) is None  # nothing received
         s.put(table(FIELD, seq=4))
         late = asyncio.get_running_loop().call_later(0.05, s.put, table(SEARCH, table="t2", seq=5))
         got = await s.wait_for(5, W, H, timeout=1)

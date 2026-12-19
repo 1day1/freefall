@@ -187,6 +187,10 @@ def parse_table(data: dict) -> ElementTable:
     return ElementTable(table, seq, w, h, out, truncated=data.get("truncated") is True or capped)
 
 
+# Extra wait for the first element table of a session (wait_for).
+FIRST_TABLE_WAIT_S = 0.7
+
+
 class ElementStore:
     """The newest table from the client, and a way to wait for one that
     matches a frame (the client reads AX right after it sends the frame)."""
@@ -196,6 +200,7 @@ class ElementStore:
         self._changed = asyncio.Event()  # frame updates, including unchanged tables
         self._replaced = asyncio.Event()  # Live lookups wait for new contents only
         self.received = 0
+        self._first_wait_used = False  # wait_for: the one longer wait for a session's first table
 
     def put(self, table: ElementTable) -> None:
         self.latest = table
@@ -243,8 +248,18 @@ class ElementStore:
             t = self.latest
             if t is not None and t.frame_seq >= seq:
                 break
+            # No table yet in this session: the client's first one is still on
+            # its way (it follows the first frame), so give it a little longer
+            # instead of planning the first turn without elements.
+            # Once per session only: a client that never sends tables (whole
+            # screen, no target app) must not pay this on every turn.
+            if self.received == 0 and not self._first_wait_used:
+                self._first_wait_used = True
+                end += FIRST_TABLE_WAIT_S
+            elif self.received == 0:
+                break
             left = end - loop.time()
-            if left <= 0 or self.received == 0:
+            if left <= 0:
                 break
             self._changed.clear()
             try:
