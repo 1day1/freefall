@@ -160,8 +160,10 @@ Element commands (this turn lists the app's accessibility elements as #N):
 press #N                  (press a button, link, checkbox, tab or menu item; on a text field it focuses it)
 type #N "text"            (focus field #N and type into it)
 focus #N                  (focus element #N)
-- Prefer these over coordinates whenever the element you need is in the list: they are faster and do not miss.
+- RULE: when the element you need is in the list, you MUST use its #N command (press #N, type #N "text"). Do NOT write click X Y or type "text" without #N for a listed element: your pixel coordinates are inaccurate here and will miss.
 - Elements marked (in open menu), (in open popover), (in open sheet) or (in open dialog) are on top and listed first. When one matches, use it: a control with the same name behind it may be covered.
+- RULE: after a press #N that opens or creates something (a new note, document, window, sheet, dialog, menu or field), STOP the turn right there: write nothing after it. The new text field is not in this turn's list yet. On the next turn find it in the new list and write type #N "text".
+- Never write type "text" without #N while a list is shown: typing with no target is refused.
 - Use coordinates only for things the list does not have. If an element command fails with stale_target, the app changed: use the next turn's list.
 """
 
